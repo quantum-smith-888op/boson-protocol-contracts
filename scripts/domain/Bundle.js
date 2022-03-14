@@ -35,6 +35,35 @@ class Bundle {
     }
 
     /**
+     * Get a new Bundle instance from a returned struct representation
+     * @param struct
+     * @returns {*}
+     */
+    static fromStruct( struct ) {
+
+        let id,
+            sellerId,
+            offerIds,
+            twinIds;
+
+        // destructure struct
+        [   id,
+            sellerId,
+            offerIds,
+            twinIds
+        ] = struct;
+
+        return Bundle.fromObject(
+            {
+                id: id.toString(),
+                sellerId: sellerId.toString(),
+                offerIds: offerIds.map(offerId => offerId.toString()),
+                twinIds: twinIds.map(twinId => twinId.toString())
+            }
+        );
+    }
+
+    /**
      * Get a database representation of this Bundle instance
      * @returns {object}
      */
@@ -48,6 +77,19 @@ class Bundle {
      */
     toString() {
         return JSON.stringify(this);
+    }
+
+    /**
+     * Get a struct representation of this Bundle instance
+     * @returns {string}
+     */
+    toStruct() {
+        return [
+            this.id,
+            this.sellerId,
+            this.offerIds,
+            this.twinIds
+        ]
     }
 
     /**

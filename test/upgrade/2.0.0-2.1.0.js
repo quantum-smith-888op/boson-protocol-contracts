@@ -9,7 +9,13 @@ const DisputeResolverUpdateFields = require("../../scripts/domain/DisputeResolve
 const DisputeResolver = require("../../scripts/domain/DisputeResolver");
 const { DisputeResolverFeeList } = require("../../scripts/domain/DisputeResolverFee");
 const { mockAuthToken } = require("../util/mock");
-const { deploySuite, upgradeSuite, populateProtocolContract, getProtocolContractState } = require("../util/upgrade");
+const {
+  deploySuite,
+  upgradeSuite,
+  populateProtocolContract,
+  getProtocolContractState,
+  revertState,
+} = require("../util/upgrade");
 const { getGenericContext } = require("./01_generic");
 
 const oldVersion = "v2.0.0";
@@ -31,56 +37,68 @@ describe("[@skip-on-coverage] After facet upgrade, everything is still operation
   let preUpgradeEntities;
 
   before(async function () {
-    // Make accounts available
-    [deployer, rando, admin, operator, clerk, treasury] = await ethers.getSigners();
+    try {
+      // Make accounts available
+      [deployer, rando, admin, operator, clerk, treasury] = await ethers.getSigners();
 
-    ({ protocolDiamondAddress, protocolContracts, mockContracts } = await deploySuite(deployer, oldVersion));
+      ({ protocolDiamondAddress, protocolContracts, mockContracts } = await deploySuite(
+        deployer,
+        oldVersion,
+        oldVersion
+      ));
 
-    ({ accountHandler, ERC165Facet } = protocolContracts);
+      ({ accountHandler, ERC165Facet } = protocolContracts);
 
-    // Populate protocol with data
-    preUpgradeEntities = await populateProtocolContract(
-      deployer,
-      protocolDiamondAddress,
-      protocolContracts,
-      mockContracts
-    );
-
-    // Get current protocol state, which serves as the reference
-    // We assume that this state is a true one, relying on our unit and integration tests
-    protocolContractState = await getProtocolContractState(
-      protocolDiamondAddress,
-      protocolContracts,
-      mockContracts,
-      preUpgradeEntities
-    );
-
-    // Upgrade protocol
-    oldHandlers = { accountHandler: accountHandler }; // store old handler to test old events
-    ({ accountHandler, ERC165Facet } = await upgradeSuite(newVersion, protocolDiamondAddress, {
-      accountHandler: "IBosonAccountHandler",
-      ERC165Facet: "ERC165Facet",
-    }));
-    protocolContracts.accountHandler = accountHandler;
-
-    snapshot = await ethers.provider.send("evm_snapshot", []);
-
-    // This context is placed in an uncommon place due to order of test execution.
-    // Generic context needs values that are set in "before", however "before" is executed before tests, not before suites
-    // and those values are undefined if this is placed outside "before".
-    // Normally, this would be solved with mocha's --delay option, but it does not behave as expected when running with hardhat.
-    context(
-      "Generic tests",
-      getGenericContext(
+      // Populate protocol with data
+      preUpgradeEntities = await populateProtocolContract(
         deployer,
         protocolDiamondAddress,
         protocolContracts,
+        mockContracts
+      );
+
+      // Get current protocol state, which serves as the reference
+      // We assume that this state is a true one, relying on our unit and integration tests
+      protocolContractState = await getProtocolContractState(
+        protocolDiamondAddress,
+        protocolContracts,
         mockContracts,
-        protocolContractState,
-        preUpgradeEntities,
-        snapshot
-      )
-    );
+        preUpgradeEntities
+      );
+
+      // Upgrade protocol
+      oldHandlers = { accountHandler: accountHandler }; // store old handler to test old events
+      ({ accountHandler, ERC165Facet } = await upgradeSuite(newVersion, protocolDiamondAddress, {
+        accountHandler: "IBosonAccountHandler",
+        ERC165Facet: "ERC165Facet",
+      }));
+
+      protocolContracts.accountHandler = accountHandler;
+
+      snapshot = await ethers.provider.send("evm_snapshot", []);
+
+      // This context is placed in an uncommon place due to order of test execution.
+      // Generic context needs values that are set in "before", however "before" is executed before tests, not before suites
+      // and those values are undefined if this is placed outside "before".
+      // Normally, this would be solved with mocha's --delay option, but it does not behave as expected when running with hardhat.
+      context(
+        "Generic tests",
+        getGenericContext(
+          deployer,
+          protocolDiamondAddress,
+          protocolContracts,
+          mockContracts,
+          protocolContractState,
+          preUpgradeEntities,
+          snapshot
+        )
+      );
+    } catch (err) {
+      // revert to latest version of scripts and contracts
+      revertState();
+      // stop execution
+      assert(false, `Before all reverts with: ${err}`);
+    }
   });
 
   afterEach(async function () {
